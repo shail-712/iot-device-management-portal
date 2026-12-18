@@ -1,0 +1,67 @@
+# IoT Device Management Portal - Todo
+> **Last updated:** 2026-12-18
+
+## Phase 0 - Setup (~1.5 h)
+- [ ] Scaffold `server/` (Express, Mongoose, helmet, cors, dotenv) and `client/` (Angular 17, Material, ngx-echarts); add `.env` with `JWT_SECRET`, `HEARTBEAT_MS`, `OFFLINE_AFTER_MS`, `SWEEP_MS`, `DEMO_MODE` (1 h)
+- [ ] `scripts/seed.js`: create first admin using `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `.env` (30 min)
+
+Done when: the server starts on `:3000`, the Angular app loads on `:4200`, and the seeded admin exists in MongoDB.
+
+## Phase 1 - Auth and Users (~7.5 h)
+- [ ] `models/User.js` with validation limits (name 2-50, email max 100, role enum) (45 min)
+- [ ] `POST /api/auth/login`, `GET /api/auth/me`, login rate limit 5 per 15 min (1 h)
+- [ ] `middleware/auth.js`: `requireAuth`, `requireAdmin`; `middleware/error.js` (45 min)
+- [ ] `users.routes.js`: GET/POST/PUT/DELETE `/api/users` with last-admin (409) and self-delete (400) checks (1.5 h)
+- [ ] `auth.service.ts`, `auth.interceptor.ts`, `auth.guard.ts`, `admin.guard.ts`, `login.component.ts` (1.5 h)
+- [ ] `shell.component.ts` (240 px sidebar, 56 px top bar) + `users-page.component.ts` + `user-form-dialog.component.ts` (2 h)
+
+Done when: the seeded admin logs in, creates, edits and deletes a user in the UI, and `curl` with a viewer token on `POST /api/users` returns 403.
+
+## Phase 2 - Devices (~4.5 h)
+- [ ] `models/Device.js` with limits, indexes, a `deviceKey` from `crypto.randomBytes(16)`, and `simulatedDown` (default false) (45 min)
+- [ ] `devices.routes.js`: CRUD, `?page=&status=&type=&q=` at 20 per page, 409 on duplicate serial (2 h)
+- [ ] `PATCH /api/devices/:id/assign`; deleting a user unassigns their devices (45 min)
+- [ ] `devices-page.component.ts` + `device-form-dialog.component.ts` + `assign-dialog.component.ts` (2 h)
+
+Done when: you can create, edit, delete, search, filter and assign devices in the UI, and a duplicate serial returns 409.
+
+## Phase 3 - Real-time and Demo Switch (~5.75 h)
+- [ ] `POST /api/devices/:id/heartbeat` + `requireDeviceKey` (returns 204 and changes nothing while `simulatedDown`) + `services/statusSweeper.js`, timings from `.env` (1 h)
+- [ ] `socket/index.js`: JWT handshake, `emitDevice`, `emitStats` with 500 ms debounce (1 h)
+- [ ] Extend `seed.js`: create 50 devices and write `scripts/devices.json` (id, key, serial) (30 min)
+- [ ] `scripts/simulator.js`: read `devices.json`, send a heartbeat per device every `HEARTBEAT_MS` (30 min)
+- [ ] Demo switch API: `demoOnly` middleware, `PATCH /api/devices/:id/simulate`, `PATCH /api/devices/simulate-all` (declared before `/:id`), emit `device:status` + `stats:update` (1 h)
+- [ ] `socket.service.ts`: apply `device:*` events to the table, with a 600 ms row flash (1 h)
+- [ ] Demo switch UI: "Simulate" column with a slide toggle, "Take all offline" and "Bring all online" buttons, shown only to admins when `environment.demoMode` is true (45 min)
+
+Done when: with `simulator.js` running 50 devices, flipping a device's switch turns its dot red within 1 s and green again within 1 s in two browser windows without a refresh, and stopping `simulator.js` turns all dots red within 40 s.
+
+## Phase 4 - Dashboard (~4.25 h)
+- [ ] `stats.service.js` aggregation + `GET /api/stats` (45 min)
+- [ ] `dashboard.component.ts` + 3 `kpi-card.component.ts` (Total, Online, Offline) (1 h)
+- [ ] `status-chart.component.ts` (donut) + `type-chart.component.ts` (bar), 300 ms animation (1.5 h)
+- [ ] `stats.service.ts`: load `/api/stats`, then apply `stats:update` (1 h)
+
+Done when: "Take all offline" on the Devices page moves the Offline KPI to 50 and the donut chart to all red within 1 s with no refresh, and "Bring all online" reverses it.
+
+## Phase 5 - Hardening and Demo (~4.25 h)
+- [ ] "Reconnecting…" banner, refetch on reconnect, and logout on 401 (1 h)
+- [ ] Test all 10 PRD edge cases and fix failures (1.5 h)
+- [ ] README with setup steps, `.env` values for normal and demo timings, and a 5-minute demo script (45 min)
+- [ ] Nice-to-have, only if time is left: F11 online-count line chart (30 min)
+- [ ] Motion polish: status dot fade, KPI number pop, card hover lift, page fade-in, and `prefers-reduced-motion` off switch (30 min)
+
+Done when: in two browser windows, "Take all offline" makes both dashboards show Offline = 50 within 1 s without a refresh, and all 10 edge cases pass.
+
+## Backlog
+- Online-count history chart (F11) if not done in Phase 5
+- Simulator with random drop-outs to mimic real network failures
+- Device detail page with a heartbeat log
+- MQTT ingestion in place of HTTP heartbeats
+- httpOnly cookie sessions + refresh tokens
+- Password reset and email invites
+- CSV import and export of devices
+- Audit log of who changed what
+- Dark mode
+- Docker Compose for one-command setup
+- Unit tests (Jest) and e2e tests (Playwright)
