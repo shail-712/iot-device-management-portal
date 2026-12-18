@@ -19,9 +19,9 @@ const config = {
 
   jwtSecret: process.env.JWT_SECRET, // secret key for signing/verifying login tokens
 
-  heartbeatMs: toInt(process.env.HEARTBEAT_MS, 5000),       // how often devices should "check in"
+  heartbeatMs: toInt(process.env.HEARTBEAT_MS, 5000), // how often devices should "check in"
   offlineAfterMs: toInt(process.env.OFFLINE_AFTER_MS, 30000), // mark device offline if silent this long
-  sweepMs: toInt(process.env.SWEEP_MS, 10000),               // how often to scan for offline devices
+  sweepMs: toInt(process.env.SWEEP_MS, 10000), // how often to scan for offline devices
 
   demoMode: process.env.DEMO_MODE === 'true', // true/false flag for demo mode
 };

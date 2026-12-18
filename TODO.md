@@ -4,9 +4,9 @@
 
 ## Phase 0 - Setup (~1.75 h)
 
-- [ ] Scaffold `server/` (Express, Mongoose, helmet, cors, dotenv) and `client/` (Angular 17, Material, ngx-echarts); add `.env` with `JWT_SECRET`, `HEARTBEAT_MS`, `OFFLINE_AFTER_MS`, `SWEEP_MS`, `DEMO_MODE` (1 h)
-- [ ] `scripts/seed.js`: create first admin using `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `.env` (30 min)
-- [ ] ESLint + Prettier on `server/` and `client/` (single quotes, 2 spaces, 100 columns) and an `npm run lint` script (20 min)
+- [x] Scaffold `server/` (Express, Mongoose, helmet, cors, dotenv) and `client/` (Angular 17, Material, ngx-echarts); add `.env` with `JWT_SECRET`, `HEARTBEAT_MS`, `OFFLINE_AFTER_MS`, `SWEEP_MS`, `DEMO_MODE` (1 h)
+- [x] `scripts/seed.js`: create an admin from `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`, and a read-only account from `SEED_USER_EMAIL` and `SEED_USER_PASSWORD` (both in `.env`) (30 min)
+- [x] ESLint + Prettier on `server/` and `client/` (single quotes, 2 spaces, 100 columns) and an `npm run lint` script (20 min)
 
 Done when: the server starts on `:3000`, the Angular app loads on `:4200`, and the seeded admin exists in MongoDB.
 
@@ -16,18 +16,18 @@ Done when: the server starts on `:3000`, the Angular app loads on `:4200`, and t
 - [ ] `models/user.model.ts` interface, and reactive-form validators in `user-form-dialog.component.ts` that match the server limits (30 min)
 - [ ] `POST /api/auth/login`, `GET /api/auth/me`, login rate limit 5 per 15 min (1 h)
 - [ ] `middleware/auth.js`: `requireAuth`, `requireAdmin`; `middleware/error.js` (45 min)
-- [ ] `users.routes.js`: GET/POST/PUT/DELETE `/api/users` with last-admin (409) and self-delete (400) checks (1.5 h)
+- [ ] `users.routes.js`: GET `/api/users` for any logged-in account; POST/PUT/DELETE admin-only, with last-admin (409) and self-delete (400) checks (1.5 h)
 - [ ] `auth.service.ts`, `auth.interceptor.ts`, `auth.guard.ts`, `admin.guard.ts`, `login.component.ts` (1.5 h)
-- [ ] `shell.component.ts` (240 px sidebar, 56 px top bar) + `users-page.component.ts` + `user-form-dialog.component.ts` (2 h)
+- [ ] `shell.component.ts` (240 px sidebar, 56 px top bar) + `users-page.component.ts` + `user-form-dialog.component.ts`; Add/Edit/Delete shown only to admins (2 h)
 
-Done when: the seeded admin logs in, creates, edits and deletes a user in the UI, and `curl` with a viewer token on `POST /api/users` returns 403.
+Done when: the admin logs in, creates, edits and deletes a user in the UI; the `user` account logs in, sees the Users list with no action buttons, and `curl` with its token returns 200 on `GET /api/users` and 403 on `POST /api/users`.
 
 ## Phase 2 - Devices (~5 h)
 
 - [ ] `models/Device.js` with limits, indexes, a `deviceKey` from `crypto.randomBytes(16)`, and `simulatedDown` (default false) (45 min)
 - [ ] `devices.routes.js`: CRUD, `?page=&status=&type=&q=` at 20 per page, 409 on duplicate serial (2 h)
 - [ ] `PATCH /api/devices/:id/assign`; deleting a user unassigns their devices (45 min)
-- [ ] `devices-page.component.ts` + `device-form-dialog.component.ts` + `assign-dialog.component.ts` (2 h)
+- [ ] `devices-page.component.ts` + `device-form-dialog.component.ts` + `assign-dialog.component.ts`; Add, Edit, Delete and Assign shown only to admins (2 h)
 - [ ] `models/device.model.ts` (`assignedTo: { _id: string; name: string } | null`), and reactive-form validators in `device-form-dialog.component.ts` that match the server limits (30 min)
 
 Done when: you can create, edit, delete, search, filter and assign devices in the UI, and a duplicate serial returns 409.
@@ -47,7 +47,7 @@ Done when: with `simulator.js` running 50 devices, flipping a device's switch tu
 ## Phase 4 - Dashboard (~4.25 h)
 
 - [ ] `stats.service.js` aggregation (incl. `totalUsers`) + `GET /api/stats`; emit `stats:update` when a user is created or deleted (45 min)
-- [ ] `dashboard.component.ts` + 4 `kpi-card.component.ts` (Total Devices, Online, Offline, Total Users), each linking to its list (1 h)
+- [ ] `dashboard.component.ts` + 4 `kpi-card.component.ts` (Total Devices, Online, Offline, Total Users), each linking to its list; Total Users shown to every role (1 h)
 - [ ] `status-chart.component.ts` (donut) + `type-chart.component.ts` (bar), 300 ms animation (1.5 h)
 - [ ] `stats.service.ts`: load `/api/stats`, then apply `stats:update` (1 h)
 

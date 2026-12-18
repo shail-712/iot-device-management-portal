@@ -62,7 +62,7 @@ erDiagram
     string name
     string email UK
     string passwordHash
-    string role "admin | viewer"
+    string role "admin | user"
     Date createdAt
     Date updatedAt
   }
@@ -118,7 +118,7 @@ Declare `/simulate-all` before the `/:id` routes, or Express will read "simulate
 - Passwords: hashed with bcrypt at cost 10. `passwordHash` and `deviceKey` use `select: false` and are never returned.
 - JWT: HS256, secret from `.env` (32+ chars), 8 h expiry, kept in `sessionStorage` and sent by `authInterceptor`. A 401 logs the user out.
 - Input validation: express-validator on every route; unknown fields are stripped; ObjectIds are checked; the body limit is 10 kb.
-- Route guards: `authGuard` protects all pages except `/login`; `adminGuard` hides Users and edit actions from viewers. The server re-checks with `requireAdmin`.
+- Route guards: `authGuard` protects all pages except `/login`; `adminGuard` hides Add, Edit, Delete, Assign and the demo switch from the `user` role, who still see every list. The server re-checks with `requireAdmin` on every write.
 - Demo endpoints: the two `simulate` routes need JWT + admin, and `demoOnly` returns 404 unless `DEMO_MODE=true`. Keep it `false` outside demos so nobody can fake device status.
 - Other: `helmet`, CORS limited to `http://localhost:4200`, and login rate limited to 5 tries per 15 min per IP.
 
@@ -132,6 +132,7 @@ Declare `/simulate-all` before the `/:id` routes, or Express will read "simulate
 | HTTP simulator | MQTT broker | Lets the full flow be tested without extra infrastructure |
 | Demo switch in the UI | Terminal commands in the simulator | Works in front of an audience, and the change shows in under 1 s |
 | `simulatedDown` flag on the server | Stop the simulator per device | The simulator keeps running and the server ignores flagged devices, so the status can't flip back |
+| Two roles: `admin` (everything) and `user` (read-only) | Admin-only app | Shows authorization (403) with little extra work, and a `user` can still see everything |
 
 ## 10. UI
 - Colors: sidebar and top bar `#022B3A`, primary `#1F7A8C` (buttons, active items), page background `#E1E5F2` with white cards, row hover `#BFDBF7`. Status: online `#059669`, offline `#DC2626`, always shown with a text label.
@@ -139,8 +140,9 @@ Declare `/simulate-all` before the `/:id` routes, or Express will read "simulate
 - Layout: sidebar 240 px, top bar 56 px, 8 px card radius, 24 px page padding, 48 px table rows, toasts last 3000 ms.
 - Login: centered 400 px card with email, password, and a red error line.
 - Users: table (name, email, role, created) with an "Add user" button that opens a 480 px dialog.
+- Users and Devices pages: the "Add user", "Add device" and every row action (Edit, Delete, Assign) show only to admins.
 - Devices: filter bar (search, status, type); table with a 10 px status dot, assignee and lastSeen. A changed row flashes for 600 ms.
-- Devices, demo mode: admins also see a 96 px "Simulate" column with a slide toggle per row, and two 36 px buttons in the filter bar, "Take all offline" and "Bring all online". All three are hidden when `environment.demoMode` is false or the user is a viewer.
-- Dashboard: 4 KPI cards (Total Devices, Online, Offline, Total Users), 120 px tall, each a link to `/devices`, `/devices?status=online`, `/devices?status=offline` or `/users`; donut + bar chart below, each 360 px; charts animate over 300 ms; a "Live" pill pulses.
+- Devices, demo mode: admins also see a 96 px "Simulate" column with a slide toggle per row, and two 36 px buttons in the filter bar, "Take all offline" and "Bring all online". All three are hidden when `environment.demoMode` is false or the account has the `user` role.
+- Dashboard: 4 KPI cards (Total Devices, Online, Offline, Total Users), 120 px tall, each a link to `/devices`, `/devices?status=online`, `/devices?status=offline` or `/users`; Total Users is shown to every role; donut + bar chart below, each 360 px; charts animate over 300 ms; a "Live" pill pulses.
 - Motion: status dot color 300 ms, KPI number pop 200 ms (scale 1.1), card hover lift 150 ms (2 px), page fade-in 150 ms. Nothing longer than 400 ms. All motion is off under `prefers-reduced-motion`.
 - States: every list, table and chart has a loading state (Material progress bar), an empty state (icon, one line, and an action button) and an error state (snackbar for 3000 ms with a Retry button). Dates show as `dd MMM yyyy, HH:mm` with the Angular date pipe.
