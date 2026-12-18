@@ -23,13 +23,14 @@ graph TD
 ## 3. Tech stack
 | Layer | Technology | Reason |
 |-------|-----------|--------|
-| UI | Angular 17 standalone + Angular Material | Material's table, dialog, slide toggle and snackbar save about a day of UI work |
-| Charts | ECharts 5 via ngx-echarts | Animated donut and bar charts with little code |
+| UI | Angular 17 standalone + Angular Material 17 | Material's table, dialog, slide toggle and snackbar save about a day of UI work |
+| Charts | ECharts 5 via ngx-echarts 17 | Animated donut and bar charts with little code |
 | Realtime | Socket.IO 4 | Auto-reconnect and room/broadcast built in |
-| API | Node 20 + Express 4 | One language across the stack; minimal setup |
-| Validation | express-validator | Declares limits per route in one place |
-| Database | MongoDB 7 + Mongoose 8 | Schema validation and `ref` for device assignment |
+| API | Node 22 + Express 5 | One language across the stack; minimal setup; Express 5 forwards rejected async handlers to the error middleware |
+| Validation | express-validator 7 | Declares limits per route in one place |
+| Database | MongoDB 7+ + Mongoose 9 | Schema validation and `ref` for device assignment |
 | Auth | bcrypt + jsonwebtoken | Standard, few moving parts |
+| Code style | Prettier 3; ESLint 10 on the server, ESLint 8 on the client (angular-eslint 17 needs it) | One consistent style across server and client, so the code reads the same everywhere |
 
 ## 4. Folder structure
 ```
@@ -48,6 +49,7 @@ client/src/app/
   features/devices/    devices-page.component.ts  device-form-dialog.component.ts  assign-dialog.component.ts  device.service.ts
   features/dashboard/  dashboard.component.ts  kpi-card.component.ts  status-chart.component.ts  type-chart.component.ts  stats.service.ts
   shell/               shell.component.ts (sidebar + top bar)
+  models/        user.model.ts  device.model.ts  (typed interfaces matching the API JSON)
 client/src/environments/  environment.ts (demoMode)
 ```
 
@@ -60,7 +62,7 @@ erDiagram
     string name
     string email UK
     string passwordHash
-    string role "admin | viewer"
+    string role "admin | user"
     Date createdAt
     Date updatedAt
   }
@@ -81,6 +83,8 @@ erDiagram
 ```
 Validation limits: `name` 2-50 chars; `email` valid format, max 100, stored lowercase; password 8-72 chars (bcrypt's limit is 72 bytes); `serialNumber` 4-30 chars, `[A-Z0-9-]`, stored uppercase; `location` 0-100 chars. New devices start `offline` with `simulatedDown` false. Indexes are on `status`, `type` and `assignedTo`.
 
+Angular forms use reactive-form validators with the same limits (name 2-50, email max 100, password 8-72, serial 4-30). The server stays the source of truth and still returns 400 or 409.
+
 ## 6. API
 | Method | Endpoint | Purpose | Auth required |
 |--------|----------|---------|---------------|
@@ -95,7 +99,9 @@ Validation limits: `name` 2-50 chars; `email` valid format, max 100, stored lowe
 | POST | /api/devices/:id/heartbeat | Marks device online, sets `lastSeen`; ignored (204) while `simulatedDown` | `x-device-key` |
 | PATCH | /api/devices/:id/simulate | Demo only. Body `{ down: boolean }`; sets `simulatedDown` and status | JWT + admin + `DEMO_MODE=true` |
 | PATCH | /api/devices/simulate-all | Demo only. Same for every device | JWT + admin + `DEMO_MODE=true` |
-| GET | /api/stats | `{ total, online, offline, byType }` | JWT |
+| GET | /api/stats | `{ total, online, offline, byType, totalUsers }` | JWT |
+
+List endpoints return `assignedTo` as `{ _id, name }` (populated) or `null`. Dates are ISO strings. Every error uses `{ message, errors? }` with status 400, 401, 403, 404 or 409.
 
 Declare `/simulate-all` before the `/:id` routes, or Express will read "simulate-all" as an id.
 
@@ -106,13 +112,13 @@ Declare `/simulate-all` before the `/:id` routes, or Express will read "simulate
 | device:created / device:updated | server -> client | full Device (no `deviceKey`) |
 | device:deleted | server -> client | `{ id }` |
 | device:status | server -> client | `{ id, status, lastSeen, simulatedDown }` |
-| stats:update | server -> client | `{ total, online, offline, byType, at }`, debounced 500 ms |
+| stats:update | server -> client | `{ total, online, offline, byType, totalUsers, at }`, debounced 500 ms; also emitted when a user is created or deleted |
 
 ## 8. Security
 - Passwords: hashed with bcrypt at cost 10. `passwordHash` and `deviceKey` use `select: false` and are never returned.
 - JWT: HS256, secret from `.env` (32+ chars), 8 h expiry, kept in `sessionStorage` and sent by `authInterceptor`. A 401 logs the user out.
 - Input validation: express-validator on every route; unknown fields are stripped; ObjectIds are checked; the body limit is 10 kb.
-- Route guards: `authGuard` protects all pages except `/login`; `adminGuard` hides Users and edit actions from viewers. The server re-checks with `requireAdmin`.
+- Route guards: `authGuard` protects all pages except `/login`; `adminGuard` hides Add, Edit, Delete, Assign and the demo switch from the `user` role, who still see every list. The server re-checks with `requireAdmin` on every write.
 - Demo endpoints: the two `simulate` routes need JWT + admin, and `demoOnly` returns 404 unless `DEMO_MODE=true`. Keep it `false` outside demos so nobody can fake device status.
 - Other: `helmet`, CORS limited to `http://localhost:4200`, and login rate limited to 5 tries per 15 min per IP.
 
@@ -126,6 +132,7 @@ Declare `/simulate-all` before the `/:id` routes, or Express will read "simulate
 | HTTP simulator | MQTT broker | Lets the full flow be tested without extra infrastructure |
 | Demo switch in the UI | Terminal commands in the simulator | Works in front of an audience, and the change shows in under 1 s |
 | `simulatedDown` flag on the server | Stop the simulator per device | The simulator keeps running and the server ignores flagged devices, so the status can't flip back |
+| Two roles: `admin` (everything) and `user` (read-only) | Admin-only app | Shows authorization (403) with little extra work, and a `user` can still see everything |
 
 ## 10. UI
 - Colors: sidebar and top bar `#022B3A`, primary `#1F7A8C` (buttons, active items), page background `#E1E5F2` with white cards, row hover `#BFDBF7`. Status: online `#059669`, offline `#DC2626`, always shown with a text label.
@@ -133,7 +140,9 @@ Declare `/simulate-all` before the `/:id` routes, or Express will read "simulate
 - Layout: sidebar 240 px, top bar 56 px, 8 px card radius, 24 px page padding, 48 px table rows, toasts last 3000 ms.
 - Login: centered 400 px card with email, password, and a red error line.
 - Users: table (name, email, role, created) with an "Add user" button that opens a 480 px dialog.
+- Users and Devices pages: the "Add user", "Add device" and every row action (Edit, Delete, Assign) show only to admins.
 - Devices: filter bar (search, status, type); table with a 10 px status dot, assignee and lastSeen. A changed row flashes for 600 ms.
-- Devices, demo mode: admins also see a 96 px "Simulate" column with a slide toggle per row, and two 36 px buttons in the filter bar, "Take all offline" and "Bring all online". All three are hidden when `environment.demoMode` is false or the user is a viewer.
-- Dashboard: 3 KPI cards (Total, Online, Offline), 120 px tall; donut + bar chart below, each 360 px; charts animate over 300 ms; a "Live" pill pulses.
+- Devices, demo mode: admins also see a 96 px "Simulate" column with a slide toggle per row, and two 36 px buttons in the filter bar, "Take all offline" and "Bring all online". All three are hidden when `environment.demoMode` is false or the account has the `user` role.
+- Dashboard: 4 KPI cards (Total Devices, Online, Offline, Total Users), 120 px tall, each a link to `/devices`, `/devices?status=online`, `/devices?status=offline` or `/users`; Total Users is shown to every role; donut + bar chart below, each 360 px; charts animate over 300 ms; a "Live" pill pulses.
 - Motion: status dot color 300 ms, KPI number pop 200 ms (scale 1.1), card hover lift 150 ms (2 px), page fade-in 150 ms. Nothing longer than 400 ms. All motion is off under `prefers-reduced-motion`.
+- States: every list, table and chart has a loading state (Material progress bar), an empty state (icon, one line, and an action button) and an error state (snackbar for 3000 ms with a Retry button). Dates show as `dd MMM yyyy, HH:mm` with the Angular date pipe.

@@ -18,7 +18,7 @@ The IoT Device Management Portal is a desktop web app where office admins manage
 ## 3. User Stories
 1. As an admin, I want to log in with email and password, so that only staff can reach the portal.
 2. As an admin, I want to create, edit and delete users with a role, so that team access stays current.
-3. As a viewer, I want read-only access to devices and the dashboard, so that I can monitor without risking changes.
+3. As a user, I want read-only access to users, devices and the dashboard, so that I can monitor without risking changes.
 4. As an admin, I want to register a device with name, serial number, type and location, so that it can be tracked.
 5. As an admin, I want to edit, delete, search and filter devices, so that I can keep the inventory clean.
 6. As an admin, I want to assign a device to a user or unassign it, so that everyone knows who owns what.
@@ -30,7 +30,7 @@ The IoT Device Management Portal is a desktop web app where office admins manage
 |---|---------|----------|-------|---------|
 | F1 | Login with JWT (`POST /api/auth/login`) | Must | 1 | 1 |
 | F2 | User CRUD (`/api/users`, `UsersPageComponent`) | Must | 1 | 2 |
-| F3 | Roles `admin` / `viewer` with `adminGuard` + `requireAdmin` | Should | 1 | 3 |
+| F3 | Roles `admin` / `user` (user is read-only) with `adminGuard` + `requireAdmin` | Should | 1 | 3 |
 | F4 | Device CRUD with search, filter, 20 per page | Must | 2 | 4, 5 |
 | F5 | Assign/unassign (`PATCH /api/devices/:id/assign`) | Must | 2 | 6 |
 | F6 | Heartbeat endpoint + `statusSweeper` + `simulator.js` | Must | 3 | 8 |
@@ -45,7 +45,7 @@ The IoT Device Management Portal is a desktop web app where office admins manage
 ## 5. Requirements
 **Functional**
 - FR1: The system must answer a wrong email or password with 401 and the same message, "Invalid email or password", in both cases.
-- FR2: The system must answer any POST, PUT, PATCH or DELETE on `/api/users` or `/api/devices`, and any GET on `/api/users`, from a `viewer` with 403.
+- FR2: The system must answer any POST, PUT, PATCH or DELETE on `/api/users` or `/api/devices` from a `user` with 403, and answer GET requests from a `user` normally.
 - FR3: The system must reject a duplicate `serialNumber` or `email` with 409.
 - FR4: The system must set a device to `online` on a valid heartbeat, and to `offline` within 40 s of its last heartbeat (about 8 s with the demo timings).
 - FR5: The system must emit `device:status` and `stats:update` to every connected client within 1 s of a status change.
@@ -64,7 +64,7 @@ The IoT Device Management Portal is a desktop web app where office admins manage
 ## 6. Edge cases
 - Edge case: a user with assigned devices is deleted -> the devices are unassigned and `device:updated` is emitted for each.
 - Edge case: an admin tries to delete their own account -> 400, "You cannot delete yourself".
-- Edge case: the last admin is deleted or changed to viewer -> 409, "At least one admin is required".
+- Edge case: the last admin is deleted or changed to user -> 409, "At least one admin is required".
 - Edge case: a duplicate serial number is entered -> 409, and the form shows the error under the Serial field.
 - Edge case: the socket disconnects -> the banner shows "Reconnecting…"; on reconnect the app refetches `/api/stats` and the current device page.
 - Edge case: the JWT expires while the app is in use -> `authInterceptor` gets a 401, clears the session and redirects to `/login`.
@@ -72,7 +72,7 @@ The IoT Device Management Portal is a desktop web app where office admins manage
 - Edge case: the server restarts -> statuses load from MongoDB, and the sweeper corrects stale ones within 40 s.
 - Edge case: a device is switched off in the UI while the simulator still sends its heartbeats -> the server answers 204 and ignores them; the device stays offline until it is switched on.
 - Edge case: `DEMO_MODE` is not `true` and a simulate endpoint is called -> 404, and the switch and the two bulk buttons are hidden in the UI.
-- Edge case: a viewer opens `/users` by typing the URL -> `adminGuard` redirects to `/dashboard`, and the API answers 403.
+- Edge case: a `user` calls a write endpoint directly (for example with curl) -> 403 and nothing changes.
 - Edge case: `/devices?status=` holds a value other than `online` or `offline` -> the filter is ignored and all devices are listed.
 
 ## 7. Risks
