@@ -1,42 +1,57 @@
-// Custom Theming for Angular Material
-// For more information: https://material.angular.io/guide/theming
+// Angular Material theme with the brand colors from architecture.md §10.
 @use '@angular/material' as mat;
-// Plus imports for other components in your app.
 
-// Include the common styles for Angular Material. We include this here so that you only
-// have to load a single css file for Angular Material in your app.
-// Be sure that you only ever include this mixin once!
 @include mat.core();
 
-// Define the palettes for your theme using the Material Design palettes available in palette.scss
-// (imported above). For each palette, you can optionally specify a default, lighter, and darker
-// hue. Available color palettes: https://material.io/design/color/
-$client-primary: mat.define-palette(mat.$indigo-palette);
-$client-accent: mat.define-palette(mat.$pink-palette, A200, A100, A400);
+// Material needs 10 shades of each color; 500 is the main one (#1F7A8C).
+$brand: (
+  50: #e4f1f3,
+  100: #bcdce1,
+  200: #8fc5cd,
+  300: #62adb9,
+  400: #409caa,
+  500: #1f7a8c,
+  600: #1b6f80,
+  700: #166170,
+  800: #115361,
+  900: #0a3a45,
+  A100: #bcdce1,
+  A200: #8fc5cd,
+  A400: #409caa,
+  A700: #166170,
+  contrast: (
+    50: rgba(0, 0, 0, 0.87),
+    100: rgba(0, 0, 0, 0.87),
+    200: rgba(0, 0, 0, 0.87),
+    300: rgba(0, 0, 0, 0.87),
+    400: white,
+    500: white,
+    600: white,
+    700: white,
+    800: white,
+    900: white,
+    A100: rgba(0, 0, 0, 0.87),
+    A200: rgba(0, 0, 0, 0.87),
+    A400: white,
+    A700: white,
+  ),
+);
 
-// The warn palette is optional (defaults to red).
-$client-warn: mat.define-palette(mat.$red-palette);
-
-// Create the theme object. A theme consists of configurations for individual
-// theming systems such as "color" or "typography".
 $client-theme: mat.define-light-theme(
   (
     color: (
-      primary: $client-primary,
-      accent: $client-accent,
-      warn: $client-warn,
+      primary: mat.define-palette($brand),
+      accent: mat.define-palette($brand),
+      warn: mat.define-palette(mat.$red-palette),
     ),
-    typography: mat.define-typography-config(),
+    typography: mat.define-typography-config(
+        $font-family: 'Inter, sans-serif',
+      ),
     density: 0,
   )
 );
 
-// Include theme styles for core and each component used in your app.
-// Alternatively, you can import and @include the theme mixins for each component
-// that you are using.
 @include mat.all-component-themes($client-theme);
-
-/* You can add global styles to this file, and also import other style files */
 
 html,
 body {
@@ -44,5 +59,15 @@ body {
 }
 body {
   margin: 0;
-  font-family: Roboto, 'Helvetica Neue', sans-serif;
+  font-family: Inter, sans-serif;
+  font-size: 14px;
+  background: #e1e5f2;
+}
+
+// Tables: 48 px rows, light-blue hover.
+.mat-mdc-row {
+  height: 48px;
+}
+.mat-mdc-row:hover {
+  background: #bfdbf7;
 }

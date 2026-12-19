@@ -1,10 +1,10 @@
 const bcrypt = require('bcrypt');
 const mongoose = require('mongoose');
 const config = require('../src/config'); // also loads server/.env
+const User = require('../src/models/User');
 
 const BCRYPT_COST = 10;
 
-// Writes straight to the "users" collection until models/User.js exists (Phase 1).
 async function createAccountIfMissing({ name, email, password, role }) {
   if (!email || !password) {
     throw new Error(`Seed email or password for the ${role} account is missing in server/.env`);
@@ -14,27 +14,25 @@ async function createAccountIfMissing({ name, email, password, role }) {
     throw new Error(`The ${role} seed password must be 8-72 characters`);
   }
 
-  const users = mongoose.connection.collection('users');
   const normalizedEmail = email.trim().toLowerCase();
-  if (await users.findOne({ email: normalizedEmail })) {
+  if (await User.exists({ email: normalizedEmail })) {
     console.log(`Skipped ${normalizedEmail}: already exists`);
     return;
   }
 
-  const now = new Date();
-  await users.insertOne({
+  // create() runs the schema validators and fills in createdAt/updatedAt.
+  await User.create({
     name,
     email: normalizedEmail,
     passwordHash: await bcrypt.hash(password, BCRYPT_COST),
     role,
-    createdAt: now,
-    updatedAt: now,
   });
   console.log(`Created ${role} ${normalizedEmail}`);
 }
 
 async function main() {
   await mongoose.connect(config.mongoUri);
+  await User.init(); // wait until the unique email index exists before inserting
   await createAccountIfMissing({
     name: 'Admin',
     email: process.env.SEED_ADMIN_EMAIL,
