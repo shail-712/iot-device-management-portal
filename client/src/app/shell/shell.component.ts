@@ -1,0 +1,82 @@
+import { Component, inject } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AuthService } from '../core/auth.service';
+
+// The frame around every logged-in page: 240 px sidebar, 56 px top bar (architecture.md §10).
+@Component({
+  selector: 'app-shell',
+  standalone: true,
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatButtonModule, MatIconModule],
+  template: `
+    <aside class="sidebar">
+      <div class="brand">IoT Portal</div>
+      <nav>
+        <!-- Dashboard (Phase 4) and Devices (Phase 2) links go here -->
+        <a routerLink="/users" routerLinkActive="active"><mat-icon>group</mat-icon>Users</a>
+      </nav>
+    </aside>
+    <header class="topbar">
+      <span>{{ auth.user()?.name }} ({{ auth.user()?.role }})</span>
+      <button mat-button (click)="auth.logout()"><mat-icon>logout</mat-icon>Log out</button>
+    </header>
+    <main class="content"><router-outlet /></main>
+  `,
+  styles: `
+    :host {
+      display: grid;
+      grid-template: 56px 1fr / 240px 1fr;
+      height: 100vh;
+    }
+    .sidebar {
+      grid-row: 1 / 3;
+      background: #022b3a;
+      color: #fff;
+    }
+    .brand {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      padding: 0 24px;
+      font-weight: 600;
+    }
+    nav a {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 48px;
+      padding: 0 24px;
+      color: #fff;
+      text-decoration: none;
+      opacity: 0.8;
+    }
+    nav a:hover {
+      opacity: 1;
+    }
+    nav a.active {
+      background: #1f7a8c;
+      opacity: 1;
+    }
+    .topbar {
+      background: #022b3a;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 16px;
+      padding: 0 24px;
+    }
+    .topbar button {
+      color: #fff;
+    }
+    .content {
+      padding: 24px;
+      overflow: auto;
+      background: #e1e5f2;
+    }
+  `,
+})
+export class ShellComponent {
+  readonly auth = inject(AuthService);
+}

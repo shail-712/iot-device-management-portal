@@ -12,13 +12,13 @@ Done when: the server starts on `:3000`, the Angular app loads on `:4200`, and t
 
 ## Phase 1 - Auth and Users (~8 h)
 
-- [ ] `models/User.js` with validation limits (name 2-50, email max 100, role enum) (45 min)
-- [ ] `models/user.model.ts` interface, and reactive-form validators in `user-form-dialog.component.ts` that match the server limits (30 min)
-- [ ] `POST /api/auth/login`, `GET /api/auth/me`, login rate limit 5 per 15 min (1 h)
-- [ ] `middleware/auth.js`: `requireAuth`, `requireAdmin`; `middleware/error.js` (45 min)
-- [ ] `users.routes.js`: GET `/api/users` for any logged-in account; POST/PUT/DELETE admin-only, with last-admin (409) and self-delete (400) checks (1.5 h)
-- [ ] `auth.service.ts`, `auth.interceptor.ts`, `auth.guard.ts`, `admin.guard.ts`, `login.component.ts` (1.5 h)
-- [ ] `shell.component.ts` (240 px sidebar, 56 px top bar) + `users-page.component.ts` + `user-form-dialog.component.ts`; Add/Edit/Delete shown only to admins (2 h)
+- [x] `models/User.js` with validation limits (name 2-50, email max 100, role enum) (45 min)
+- [x] `models/user.model.ts` interface, and reactive-form validators in `user-form-dialog.component.ts` that match the server limits (30 min)
+- [x] `POST /api/auth/login`, `GET /api/auth/me`, login rate limit 5 per 15 min; `requireAuth` in `middleware/auth.js` and `middleware/validate.js`, which `/me` and login need (1 h)
+- [x] `middleware/auth.js`: `requireAdmin`; `middleware/error.js` (45 min)
+- [x] `users.routes.js`: GET `/api/users` for any logged-in account; POST/PUT/DELETE admin-only, with last-admin (409) and self-delete (400) checks (1.5 h)
+- [x] `auth.service.ts`, `auth.interceptor.ts`, `auth.guard.ts`, `admin.guard.ts`, `login.component.ts` (1.5 h)
+- [x] `shell.component.ts` (240 px sidebar, 56 px top bar) + `users-page.component.ts` + `user-form-dialog.component.ts`; Add/Edit/Delete shown only to admins (2 h)
 
 Done when: the admin logs in, creates, edits and deletes a user in the UI; the `user` account logs in, sees the Users list with no action buttons, and `curl` with its token returns 200 on `GET /api/users` and 403 on `POST /api/users`.
 
