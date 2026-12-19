@@ -13,7 +13,8 @@ import { AuthService } from '../core/auth.service';
     <aside class="sidebar">
       <div class="brand">IoT Portal</div>
       <nav>
-        <!-- Dashboard (Phase 4) and Devices (Phase 2) links go here -->
+        <!-- Dashboard link (Phase 4) goes here -->
+        <a routerLink="/devices" routerLinkActive="active"><mat-icon>sensors</mat-icon>Devices</a>
         <a routerLink="/users" routerLinkActive="active"><mat-icon>group</mat-icon>Users</a>
       </nav>
     </aside>

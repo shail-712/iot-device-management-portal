@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcrypt');
 const { body, param } = require('express-validator');
 const User = require('../models/User');
+const Device = require('../models/Device');
 const validate = require('../middleware/validate');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 
@@ -84,7 +85,10 @@ router.delete('/:id', requireAdmin, idRule, validate, async (req, res) => {
   if (await isLastAdmin(user)) {
     return res.status(409).json({ message: 'You cannot delete the last admin' });
   }
-  await user.deleteOne(); // Phase 2 adds: unassign this user's devices
+  await user.deleteOne();
+  // FR6: their devices become unassigned instead of pointing at a user that no longer exists.
+  // Phase 3 emits device:updated for each of them.
+  await Device.updateMany({ assignedTo: user._id }, { assignedTo: null });
   res.status(204).end();
 });
 

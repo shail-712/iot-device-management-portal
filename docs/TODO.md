@@ -24,11 +24,11 @@ Done when: the admin logs in, creates, edits and deletes a user in the UI; the `
 
 ## Phase 2 - Devices (~5 h)
 
-- [ ] `models/Device.js` with limits, indexes, a `deviceKey` from `crypto.randomBytes(16)`, and `simulatedDown` (default false) (45 min)
-- [ ] `devices.routes.js`: CRUD, `?page=&status=&type=&q=` at 20 per page, 409 on duplicate serial (2 h)
-- [ ] `PATCH /api/devices/:id/assign`; deleting a user unassigns their devices (45 min)
-- [ ] `devices-page.component.ts` + `device-form-dialog.component.ts` + `assign-dialog.component.ts`; Add, Edit, Delete and Assign shown only to admins (2 h)
-- [ ] `models/device.model.ts` (`assignedTo: { _id: string; name: string } | null`), and reactive-form validators in `device-form-dialog.component.ts` that match the server limits (30 min)
+- [x] `models/Device.js` with limits, indexes, a `deviceKey` from `crypto.randomBytes(16)`, and `simulatedDown` (default false) (45 min)
+- [x] `devices.routes.js`: CRUD, `?page=&status=&type=&q=` at 20 per page, 409 on duplicate serial (2 h)
+- [x] `PATCH /api/devices/:id/assign`; deleting a user unassigns their devices (45 min)
+- [x] `devices-page.component.ts` + `device-form-dialog.component.ts` + `assign-dialog.component.ts`; Add, Edit, Delete and Assign shown only to admins (2 h)
+- [x] `models/device.model.ts` (`assignedTo: { _id: string; name: string } | null`), and reactive-form validators in `device-form-dialog.component.ts` that match the server limits (30 min)
 
 Done when: you can create, edit, delete, search, filter and assign devices in the UI, and a duplicate serial returns 409.
 
