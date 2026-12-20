@@ -10,15 +10,19 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { debounceTime } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
+import { SocketService } from '../../core/socket.service';
 import {
   DEVICE_STATUSES,
   DEVICE_TYPES,
   Device,
   DeviceStatus,
+  DeviceStatusEvent,
   DeviceType,
 } from '../../models/device.model';
 import { AssignDialogComponent, AssignDialogData } from './assign-dialog.component';
@@ -34,6 +38,7 @@ const BASE_COLUMNS = [
   'assignedTo',
   'lastSeen',
 ];
+const FLASH_MS = 600; // a row changed by a live event is highlighted this long (architecture.md §10)
 
 @Component({
   selector: 'app-devices-page',
@@ -47,6 +52,7 @@ const BASE_COLUMNS = [
     MatInputModule,
     MatPaginatorModule,
     MatSelectModule,
+    MatSlideToggleModule,
     MatTableModule,
   ],
   template: `
@@ -83,6 +89,14 @@ const BASE_COLUMNS = [
           }
         </mat-select>
       </mat-form-field>
+      @if (showDemo()) {
+        <button mat-stroked-button type="button" (click)="simulateAll(true)">
+          Take all offline
+        </button>
+        <button mat-stroked-button type="button" (click)="simulateAll(false)">
+          Bring all online
+        </button>
+      }
     </form>
 
     <table mat-table [dataSource]="devices()">
@@ -119,6 +133,17 @@ const BASE_COLUMNS = [
           {{ d.lastSeen ? (d.lastSeen | date: 'dd MMM yyyy, HH:mm') : 'Never' }}
         </td>
       </ng-container>
+      <ng-container matColumnDef="simulate">
+        <th mat-header-cell *matHeaderCellDef class="simulate">Simulate</th>
+        <td mat-cell *matCellDef="let d" class="simulate">
+          <!-- On = the device may be online; off = switched off, its heartbeats are ignored -->
+          <mat-slide-toggle
+            [checked]="!d.simulatedDown"
+            [aria-label]="'Simulate ' + d.name"
+            (change)="simulate(d, !$event.checked)"
+          />
+        </td>
+      </ng-container>
       <ng-container matColumnDef="actions">
         <th mat-header-cell *matHeaderCellDef></th>
         <td mat-cell *matCellDef="let d" class="actions">
@@ -134,7 +159,11 @@ const BASE_COLUMNS = [
         </td>
       </ng-container>
       <tr mat-header-row *matHeaderRowDef="columns()"></tr>
-      <tr mat-row *matRowDef="let row; columns: columns()"></tr>
+      <tr
+        mat-row
+        *matRowDef="let row; columns: columns()"
+        [class.flash]="flashing().has(row._id)"
+      ></tr>
     </table>
     <mat-paginator
       [length]="total()"
@@ -162,6 +191,25 @@ const BASE_COLUMNS = [
     }
     .search {
       flex: 1;
+    }
+    .filters button {
+      align-self: center;
+      height: 36px;
+    }
+    th.simulate,
+    td.simulate {
+      width: 96px;
+    }
+    tr.flash td {
+      animation: row-flash 600ms ease-out;
+    }
+    @keyframes row-flash {
+      from {
+        background: #bfdbf7;
+      }
+      to {
+        background: transparent;
+      }
     }
     table {
       border-radius: 8px 8px 0 0;
@@ -197,6 +245,7 @@ export class DevicesPageComponent implements OnInit {
   private readonly deviceService = inject(DeviceService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly socket = inject(SocketService);
 
   readonly statuses = DEVICE_STATUSES;
   readonly types = DEVICE_TYPES;
@@ -205,10 +254,17 @@ export class DevicesPageComponent implements OnInit {
   readonly devices = signal<Device[]>([]);
   readonly total = signal(0);
   readonly page = signal(1); // 1-based, like the API; mat-paginator counts from 0
+  /** Demo switch: admins only, and only when the server runs with DEMO_MODE=true too. */
+  readonly showDemo = computed(() => environment.demoMode && this.auth.isAdmin());
   // The `user` role gets no actions column at all, not just disabled buttons.
-  readonly columns = computed(() =>
-    this.auth.isAdmin() ? [...BASE_COLUMNS, 'actions'] : BASE_COLUMNS,
-  );
+  readonly columns = computed(() => [
+    ...BASE_COLUMNS,
+    ...(this.showDemo() ? ['simulate'] : []),
+    ...(this.auth.isAdmin() ? ['actions'] : []),
+  ]);
+  /** Ids of rows that are flashing right now. */
+  readonly flashing = signal<ReadonlySet<string>>(new Set());
+  private readonly flashTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   readonly filters = inject(FormBuilder).nonNullable.group({
     q: '',
@@ -223,6 +279,49 @@ export class DevicesPageComponent implements OnInit {
       this.page.set(1);
       this.load();
     });
+    this.listenForLiveUpdates();
+  }
+
+  // Server decides, client obeys: rows change only when the server says so (architecture.md §1).
+  private listenForLiveUpdates(): void {
+    this.socket
+      .on<DeviceStatusEvent>('device:status')
+      .pipe(takeUntilDestroyed())
+      .subscribe(({ id, status, lastSeen, simulatedDown }) =>
+        this.patchRow(id, { status, lastSeen, simulatedDown }),
+      );
+    this.socket
+      .on<Device>('device:updated')
+      .pipe(takeUntilDestroyed())
+      .subscribe((device) => this.patchRow(device._id, device));
+    // A new or deleted device can move rows between pages and filters, so ask the server again.
+    this.socket
+      .on<Device>('device:created')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.load());
+    this.socket
+      .on<{ id: string }>('device:deleted')
+      .pipe(takeUntilDestroyed())
+      .subscribe(({ id }) => {
+        if (this.devices().some((d) => d._id === id)) this.load();
+      });
+  }
+
+  /** Updates one row in place, if it is on this page, and flashes it. */
+  private patchRow(id: string, changes: Partial<Device>): void {
+    if (!this.devices().some((d) => d._id === id)) return;
+    this.devices.update((list) => list.map((d) => (d._id === id ? { ...d, ...changes } : d)));
+    this.flash(id);
+  }
+
+  private flash(id: string): void {
+    clearTimeout(this.flashTimers.get(id));
+    this.flashing.update((ids) => new Set(ids).add(id));
+    const timer = setTimeout(() => {
+      this.flashTimers.delete(id);
+      this.flashing.update((ids) => new Set([...ids].filter((x) => x !== id)));
+    }, FLASH_MS);
+    this.flashTimers.set(id, timer);
   }
 
   ngOnInit(): void {
@@ -287,6 +386,24 @@ export class DevicesPageComponent implements OnInit {
         this.load();
       },
       error: (err: HttpErrorResponse) => this.toast(err.error?.message ?? 'Could not delete'),
+    });
+  }
+
+  /** Demo switch for one device. The row itself changes when device:status arrives. */
+  simulate(device: Device, down: boolean): void {
+    this.deviceService.simulate(device._id, down).subscribe({
+      error: (err: HttpErrorResponse) => {
+        this.toast(err.error?.message ?? 'Could not switch the device');
+        this.load(); // puts the toggle back where the server says it is
+      },
+    });
+  }
+
+  simulateAll(down: boolean): void {
+    this.deviceService.simulateAll(down).subscribe({
+      next: ({ updated }) =>
+        this.toast(`${updated} device${updated === 1 ? '' : 's'} switched ${down ? 'off' : 'on'}`),
+      error: (err: HttpErrorResponse) => this.toast(err.error?.message ?? 'Could not switch'),
     });
   }
 

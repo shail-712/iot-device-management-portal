@@ -1,8 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth.service';
+import { SocketService } from '../core/socket.service';
 
 // The frame around every logged-in page: 240 px sidebar, 56 px top bar (architecture.md §10).
 @Component({
@@ -80,4 +81,12 @@ import { AuthService } from '../core/auth.service';
 })
 export class ShellComponent {
   readonly auth = inject(AuthService);
+
+  constructor() {
+    // The shell exists exactly while someone is logged in, so it owns the live connection:
+    // opened here, closed when logout leaves the shell for /login.
+    const socket = inject(SocketService);
+    socket.connect();
+    inject(DestroyRef).onDestroy(() => socket.disconnect());
+  }
 }

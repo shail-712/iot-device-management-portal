@@ -9,7 +9,8 @@
     "dev": "node --watch src/server.js",
     "lint": "eslint . && prettier --check .",
     "seed": "node scripts/seed.js",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "simulate": "node scripts/simulator.js"
   },
   "keywords": [],
   "author": "",
@@ -24,7 +25,8 @@
     "express-validator": "^7.3.2",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.13.6"
+    "mongoose": "^9.13.6",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

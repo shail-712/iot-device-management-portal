@@ -22,6 +22,14 @@ export interface Device {
   updatedAt: string;
 }
 
+/** Payload of the device:status socket event (architecture.md §7). */
+export interface DeviceStatusEvent {
+  id: string;
+  status: DeviceStatus;
+  lastSeen: string | null;
+  simulatedDown: boolean;
+}
+
 /** Body for POST and PUT /api/devices. The server ignores any other field. */
 export interface DeviceInput {
   name: string;

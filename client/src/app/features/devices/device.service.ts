@@ -38,4 +38,14 @@ export class DeviceService {
   assign(id: string, userId: string | null) {
     return this.http.patch<Device>(`${this.url}/${id}/assign`, { userId });
   }
+
+  /** Demo only (DEMO_MODE=true on the server). down true = switch the device off. */
+  simulate(id: string, down: boolean) {
+    return this.http.patch<Device>(`${this.url}/${id}/simulate`, { down });
+  }
+
+  /** Demo only. The same for every device. */
+  simulateAll(down: boolean) {
+    return this.http.patch<{ updated: number }>(`${this.url}/simulate-all`, { down });
+  }
 }

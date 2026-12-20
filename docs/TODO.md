@@ -1,6 +1,6 @@
 # IoT Device Management Portal - Todo
 
-> **Last updated:** 2026-12-18
+> **Last updated:** 2026-12-20
 
 ## Phase 0 - Setup (~1.75 h)
 
@@ -34,13 +34,13 @@ Done when: you can create, edit, delete, search, filter and assign devices in th
 
 ## Phase 3 - Real-time and Demo Switch (~5.75 h)
 
-- [ ] `POST /api/devices/:id/heartbeat` + `requireDeviceKey` (returns 204 and changes nothing while `simulatedDown`) + `services/statusSweeper.js`, timings from `.env` (1 h)
-- [ ] `socket/index.js`: JWT handshake, `emitDevice`, `emitStats` with 500 ms debounce (1 h)
-- [ ] Extend `seed.js`: create 50 devices and write `scripts/devices.json` (id, key, serial) (30 min)
-- [ ] `scripts/simulator.js`: read `devices.json`, send a heartbeat per device every `HEARTBEAT_MS` (30 min)
-- [ ] Demo switch API: `demoOnly` middleware, `PATCH /api/devices/:id/simulate`, `PATCH /api/devices/simulate-all` (declared before `/:id`), emit `device:status` + `stats:update` (1 h)
-- [ ] `socket.service.ts`: apply `device:*` events to the table, with a 600 ms row flash (1 h)
-- [ ] Demo switch UI: "Simulate" column with a slide toggle, "Take all offline" and "Bring all online" buttons, shown only to admins when `environment.demoMode` is true (45 min)
+- [x] `POST /api/devices/:id/heartbeat` + `requireDeviceKey` (returns 204 and changes nothing while `simulatedDown`) + `services/statusSweeper.js`, timings from `.env` (1 h)
+- [x] `socket/index.js`: JWT handshake, `emitDevice`, `emitStats` with 500 ms debounce (1 h)
+- [x] Extend `seed.js`: create 50 devices and write `scripts/devices.json` (id, key, serial) (30 min)
+- [x] `scripts/simulator.js`: read `devices.json`, send a heartbeat per device every `HEARTBEAT_MS` (30 min)
+- [x] Demo switch API: `demoOnly` middleware, `PATCH /api/devices/:id/simulate`, `PATCH /api/devices/simulate-all` (declared before `/:id`), emit `device:status` + `stats:update` (1 h)
+- [x] `socket.service.ts`: apply `device:*` events to the table, with a 600 ms row flash (1 h)
+- [x] Demo switch UI: "Simulate" column with a slide toggle, "Take all offline" and "Bring all online" buttons, shown only to admins when `environment.demoMode` is true (45 min)
 
 Done when: with `simulator.js` running 50 devices, flipping a device's switch turns its dot red within 1 s and green again within 1 s in two browser windows without a refresh, and stopping `simulator.js` turns all dots red within 40 s.
 
