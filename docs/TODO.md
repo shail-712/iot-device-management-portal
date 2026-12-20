@@ -46,10 +46,10 @@ Done when: with `simulator.js` running 50 devices, flipping a device's switch tu
 
 ## Phase 4 - Dashboard (~4.25 h)
 
-- [ ] `stats.service.js` aggregation (incl. `totalUsers`) + `GET /api/stats`; emit `stats:update` when a user is created or deleted (45 min)
-- [ ] `dashboard.component.ts` + 4 `kpi-card.component.ts` (Total Devices, Online, Offline, Total Users), each linking to its list; Total Users shown to every role (1 h)
-- [ ] `status-chart.component.ts` (donut) + `type-chart.component.ts` (bar), 300 ms animation (1.5 h)
-- [ ] `stats.service.ts`: load `/api/stats`, then apply `stats:update` (1 h)
+- [x] `stats.service.js` aggregation (incl. `totalUsers`) + `GET /api/stats`; emit `stats:update` when a user is created or deleted (45 min)
+- [x] `dashboard.component.ts` + 4 `kpi-card.component.ts` (Total Devices, Online, Offline, Total Users), each linking to its list; Total Users shown to every role (1 h)
+- [x] `status-chart.component.ts` (donut) + `type-chart.component.ts` (bar), 300 ms animation (1.5 h)
+- [x] `stats.service.ts`: load `/api/stats`, then apply `stats:update` (1 h)
 
 Done when: "Take all offline" on the Devices page moves the Offline KPI to 50 and the donut chart to all red within 1 s with no refresh, and "Bring all online" reverses it.
 

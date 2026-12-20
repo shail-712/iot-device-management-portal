@@ -22,7 +22,7 @@ export interface Device {
   updatedAt: string;
 }
 
-/** Payload of the device:status socket event (architecture.md ง7). */
+/** Payload of the device:status socket event (architecture.md ยง7). */
 export interface DeviceStatusEvent {
   id: string;
   status: DeviceStatus;

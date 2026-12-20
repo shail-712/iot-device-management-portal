@@ -4,142 +4,75 @@ Phase 3 makes the app live. Devices send heartbeats, the server marks silent dev
 every change is pushed to open browsers over Socket.IO, so nobody has to refresh. In demo mode, an
 admin can switch one device, or all of them, offline or online from the Devices page.
 
-## 1. Server (`server/`)
+## 1. The big picture
 
-| File | What it does | Why |
-|------|--------------|-----|
-| `src/middleware/auth.js` | Adds `requireDeviceKey` (checks `x-device-key`, 404 unknown device, 401 wrong key) and `demoOnly` (404 unless `DEMO_MODE=true`) | A device has no JWT; its 32-hex key is its password. The demo routes don't exist outside a demo. |
-| `src/routes/devices.routes.js` | `POST /:id/heartbeat` (above `requireAuth`), `PATCH /simulate-all` and `PATCH /:id/simulate` (before the `/:id` routes), and an emit after every write | Heartbeats need a key, not a login. `simulate-all` must come first or Express reads it as an id. |
-| `src/services/statusSweeper.js` | Every `SWEEP_MS`, sets `offline` on online devices silent for more than `OFFLINE_AFTER_MS`, and emits `device:status` for each | "Server decides, client obeys": no browser timers, so every screen agrees. |
-| `src/socket/index.js` | `initSocket` (JWT handshake), `emitDevice`, `emitStats` (500 ms) | One place that talks to browsers. A bad or missing token gets `connect_error: Unauthorized`. |
-| `src/services/stats.service.js` | `getStats()` returns `{ total, online, offline, byType, totalUsers }` | `stats:update` needs these counts now; Phase 4's `GET /api/stats` reuses the same function. |
-| `src/routes/users.routes.js` | Deleting a user emits `device:updated` for each device that gets unassigned | The PRD §6 edge case; open Devices pages show "Unassigned" at once. |
-| `src/server.js` | Calls `initSocket(server)`, then `startStatusSweeper()` after MongoDB connects | Socket.IO shares port 3000 with Express. |
-| `scripts/seed.js` | Also creates `SIM-0001` ... `SIM-0050` (the 4 types in turn) and writes `scripts/devices.json` | Re-runnable: existing serials are skipped. The file lists **every** device, so devices added in the UI are simulated too after a re-seed. |
-| `scripts/simulator.js` | Reads `devices.json` and sends one heartbeat per device every `HEARTBEAT_MS`; prints `50/50 heartbeats accepted` each round | Stands in for real devices (no MQTT). Ctrl+C stops it, and every device goes offline. |
-| `package.json` | New script `npm run simulate` | |
+```
+simulator.js --heartbeat + x-device-key--> Express API --save--> MongoDB
+statusSweeper (every SWEEP_MS) --marks silent devices offline--> MongoDB
+API + sweeper --emit--> Socket.IO --device:* / stats:update--> every open browser
+```
 
-**Which event is sent when**
+**Server decides, client obeys:** only the server sets online/offline and the counts. Browsers just
+show what the server pushes, so every screen agrees.
 
-| Change | Events |
-|--------|--------|
-| Heartbeat turns a device **from offline to online** | `device:status`, `stats:update` |
-| Heartbeat for a device that is already online | none (only `lastSeen` is saved) |
-| Sweeper turns a device offline | `device:status` per device, then one `stats:update` |
-| Create / edit / delete a device | `device:created` / `device:updated` / `device:deleted`, `stats:update` |
-| Assign | `device:updated` |
-| Simulate one / all | `device:status` per device, `stats:update` |
-| Delete a user who had devices | `device:updated` per device |
+## 2. What we built, and why
 
-**How the timing works**
-- Offline after silence: at most `OFFLINE_AFTER_MS + SWEEP_MS` (30 + 10 = 40 s; demo 6 + 2 = 8 s).
-- `stats:update` "debounce": the first change starts a 500 ms timer and later changes join it, so
-  50 status changes give one `stats:update`, never more than 500 ms late.
-- Switching a device **on** sets it online with `lastSeen` = now. If no simulator is running,
-  the sweeper turns it offline again after `OFFLINE_AFTER_MS`, which is correct, because nothing
-  is sending heartbeats.
+**Server (`server/`)**
 
-**Security in this phase**
-- 🔒 The device key is compared with `crypto.timingSafeEqual`, so response timing can't leak it.
-- 🔒 The heartbeat reads no body: a device can only say "I'm alive". The server sets the status
-  and the time.
-- 🔒 The heartbeat is **one atomic update** that only matches when `simulatedDown` is false, so a
-  heartbeat arriving at the same moment as "switch off" can never turn the device back on.
-- 🔒 The sweeper re-checks "still online and still stale" per device when it updates, so it never
-  marks a device offline that checked in a moment ago.
-- 🔒 The socket handshake verifies the JWT (HS256 pinned) and that the account still exists.
-- 🔒 Simulate routes: `requireAuth` -> `demoOnly` -> `requireAdmin` -> `down` must be a real boolean.
-  With `DEMO_MODE=false` they answer 404, even to admins.
-- 🔒 `scripts/devices.json` holds every device key, so it is in `server/.gitignore`.
+| What | Why |
+|------|-----|
+| `POST /api/devices/:id/heartbeat` + `requireDeviceKey` | A device proves it is alive with its secret key (no login). Sets `online` and `lastSeen`; ignored (204) while switched off in the demo. |
+| `services/statusSweeper.js` | Every `SWEEP_MS`, marks devices silent for over `OFFLINE_AFTER_MS` as offline (max 40 s, or 8 s with demo timings). |
+| `socket/index.js` | Socket.IO on port 3000. Checks the JWT on connect; `emitDevice` sends `device:*` events, `emitStats` sends one `stats:update` at most 500 ms after a burst of changes. |
+| `services/stats.service.js` | Counts (total, online, offline, by type, users) for `stats:update`; Phase 4 reuses it for `GET /api/stats`. |
+| `demoOnly` + `PATCH /:id/simulate` + `PATCH /simulate-all` | The demo switch. Admin-only, and 404 unless `DEMO_MODE=true`. |
+| Emits in device and user routes | Create, edit, delete, assign, and unassign-on-user-delete all reach open browsers at once. |
+| `scripts/seed.js` | Now also creates 50 devices (`SIM-0001`...) and writes `scripts/devices.json` (id, key, serial). |
+| `scripts/simulator.js` (`npm run simulate`) | Pretends to be every device in `devices.json`, one heartbeat each every `HEARTBEAT_MS`. |
 
-**Packages**
-- `socket.io` (server) - the WebSocket server that pushes events to browsers, with auto-reconnect.
+**Client (`client/`)**
 
-## 2. Client (`client/`)
+| What | Why |
+|------|-----|
+| `core/socket.service.ts` | One live connection for the whole app, sending the JWT. Pages listen with `on(event)`. |
+| `shell/shell.component.ts` | Opens the connection after login, closes it on logout. |
+| `devices-page.component.ts` | Applies live events to the table with a 600 ms row flash; adds the Simulate toggle column and the "Take all offline" / "Bring all online" buttons (admins + demo mode only). |
+| `device.service.ts`, `device.model.ts`, `environment.ts` | `simulate` / `simulateAll` calls, the `DeviceStatusEvent` type, and `socketUrl`. |
 
-| File | What it does |
-|------|--------------|
-| `core/socket.service.ts` | The app's one connection. `connect()` sends `auth: { token }` (a function, so a reconnect sends the current token); `on<T>(event)` returns an Observable and removes its listener when you unsubscribe. |
-| `shell/shell.component.ts` | Opens the socket when the shell appears (after login) and closes it when the shell goes away (logout). |
-| `features/devices/devices-page.component.ts` | Applies `device:status` and `device:updated` to the row in place, with a 600 ms `#BFDBF7` flash; reloads the page on `device:created` and on `device:deleted` (only when that row is shown). Adds the 96 px "Simulate" column and the "Take all offline" / "Bring all online" buttons. |
-| `features/devices/device.service.ts` | `simulate(id, down)` and `simulateAll(down)`. |
-| `models/device.model.ts` | `DeviceStatusEvent` `{ id, status, lastSeen, simulatedDown }`. |
-| `environments/environment.ts` | `socketUrl: 'http://localhost:3000'`. |
+**Packages:** `socket.io` (server: pushes events to browsers) and `socket.io-client` (browser side).
 
-**The toggle:** **on** means the device is allowed to be online. **Off** means it is switched off
-and its heartbeats are ignored. The toggle shows `!simulatedDown`, and the row changes only when
-the server's `device:status` arrives. If the request fails, the page reloads so the toggle snaps
-back to what the server says.
+## 3. Security and key decisions
 
-**Angular ideas used:** wrapping a callback API in `new Observable(...)` with a teardown function,
-`takeUntilDestroyed()` for every socket listener, `DestroyRef.onDestroy`, a `ReadonlySet` signal
-for the flashing rows, `[class.flash]` on `mat-row`, and a CSS `@keyframes` animation.
+- 🔒 Device keys are compared in constant time, are never returned by the API, and
+  `scripts/devices.json` (which holds them all) is git-ignored.
+- 🔒 The heartbeat takes no body, so a device can't set its own status or time.
+- 🔒 Heartbeat and sweeper updates are atomic, so a heartbeat can't undo "switch off" and the
+  sweeper can't mark a device offline that just checked in.
+- 🔒 Sockets need a valid JWT; demo routes need admin and `DEMO_MODE=true`.
+- Heartbeats emit only when a device goes from offline to online, so rows don't flash every
+  2 s. As a result, "Last seen" updates on a status change or a refresh, not live.
+- Gotcha: demo mode needs **both** `DEMO_MODE=true` in `server/.env` (restart) and
+  `demoMode: true` in `client/src/environments/environment.ts`.
+- Suggested doc edits: Phase 4 task 1 now only needs `GET /api/stats` (stats.service.js exists);
+  add `socketUrl` to environment.ts in architecture.md §4.
 
-**Packages**
-- `socket.io-client` (client) - the browser side of Socket.IO; connects with the JWT and receives events.
-
-## 3. Decisions and doc changes in Phase 3
-
-- **`stats.service.js` was built in Phase 3**, because `emitStats` needs the counts. Suggested
-  TODO edit: Phase 4 task 1 becomes "`GET /api/stats` (uses `getStats()`); emit `stats:update`
-  when a user is created or deleted".
-- **Heartbeats emit only on a status change**, not every 2 s per device. That would be 25 events
-  per second for 50 devices, and every row would flash all the time. As a result, "Last seen"
-  in the table updates on a status change or a refresh, not live.
-- **New and deleted devices reload the current page** instead of patching the list, because
-  they can move rows between pages and filters.
-- **`environment.socketUrl`** was added. Suggested edit to architecture.md §4: "environment.ts
-  (apiUrl, socketUrl, demoMode)".
-- **`npm run simulate`** was added in `server/package.json`. Suggested edit: mention it in the
-  README (Phase 5).
-- **`devices.json` lists every device in the database**, not only the 50 seeded ones.
-- Not done here (later phases): logging out on a socket `connect_error` and the "Reconnecting…"
-  banner (Phase 5), and `stats:update` on user create/delete (Phase 4).
-
-## 4. Gotchas
-
-- **Files in the wrong folder (again):** `statusSweeper.js` was first created in
-  `major-project\src\services\`. It was moved to `server\src\services\`. Run `New-Item` from
-  the folder the step names.
-- **Demo mode needs two switches**, and they must match: `DEMO_MODE=true` in `server/.env`
-  (restart the server) **and** `demoMode: true` in `client/src/environments/environment.ts`.
-  With only the client on, the toggles show but every click gives 404 "Not found".
-- **CRLF line endings** still make `prettier --check` complain about older files. The new code
-  passes with `--end-of-line auto`. The fix from Phase 1 (`.gitattributes` + `npm run format`)
-  still applies.
-- **Bundle size:** about 1.9 MB in the dev build (Socket.IO client added); still only a warning.
-- **`npm audit` in `client/`** reports issues in Angular 17's build tools, which were there before
-  this phase; `npm audit fix --force` would jump to Angular 21, so don't run it.
-- **A socket refused with "Unauthorized"** does not retry by itself. Log in again (or refresh the
-  page) to reconnect.
-
-## 5. How to run
+## 4. How to run
 
 ```powershell
-# once, or after wiping the database (in server/): 50 devices + scripts/devices.json
-cd server
-npm run seed
-
-# terminal 1 - API (in server/)
-cd server
-npm run dev          # ... Status sweeper: every 2000 ms, offline after 6000 ms
-
-# terminal 2 - simulator (in server/)
-cd server
-npm run simulate     # 50/50 heartbeats accepted, every HEARTBEAT_MS
-
-# terminal 3 - Angular (in client/)
-cd client
-ng serve             # http://localhost:4200
+# each line starts in the project root
+cd server; npm run seed        # once: 50 devices + scripts/devices.json
+cd server; npm run dev         # terminal 1 - API
+cd server; npm run simulate    # terminal 2 - heartbeats
+cd client; ng serve            # terminal 3 - http://localhost:4200
 ```
 
 For the demo, set `DEMO_MODE=true` in `server/.env` and `demoMode: true` in
 `client/src/environments/environment.ts`. Set both back to `false` afterwards.
 
-## 6. Test checklist (run again before the demo)
+## 5. Test checklist (run again before the demo)
 
 Use the demo timings in `server/.env` (`HEARTBEAT_MS=2000`, `OFFLINE_AFTER_MS=6000`,
-`SWEEP_MS=2000`) and turn demo mode on as described in section 5. Postman setup is the same as in
+`SWEEP_MS=2000`) and turn demo mode on as described in section 4. Postman setup is the same as in
 phase-2-explain.md (`baseUrl`, `adminToken`, `userToken`).
 
 ### Seed and simulator (terminal)
