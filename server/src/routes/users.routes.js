@@ -2,8 +2,10 @@ const express = require('express');
 const bcrypt = require('bcrypt');
 const { body, param } = require('express-validator');
 const User = require('../models/User');
+const Device = require('../models/Device');
 const validate = require('../middleware/validate');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
+const { emitDevice } = require('../socket');
 
 const router = express.Router();
 const BCRYPT_COST = 10;
@@ -84,7 +86,13 @@ router.delete('/:id', requireAdmin, idRule, validate, async (req, res) => {
   if (await isLastAdmin(user)) {
     return res.status(409).json({ message: 'You cannot delete the last admin' });
   }
-  await user.deleteOne(); // Phase 2 adds: unassign this user's devices
+  await user.deleteOne();
+  // FR6: their devices become unassigned instead of pointing at a user that no longer exists,
+  // and every open Devices page hears about each one (PRD §6 edge case).
+  const ids = await Device.find({ assignedTo: user._id }).distinct('_id');
+  await Device.updateMany({ _id: { $in: ids } }, { assignedTo: null });
+  const devices = await Device.find({ _id: { $in: ids } });
+  devices.forEach((d) => emitDevice('device:updated', d)); // assignedTo is now null
   res.status(204).end();
 });
 
