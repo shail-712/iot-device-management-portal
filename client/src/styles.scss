@@ -71,3 +71,26 @@ body {
 .mat-mdc-row:hover {
   background: #bfdbf7;
 }
+
+// Each page fades in when it opens (150 ms). The routed page is the element after <router-outlet>.
+app-shell .content > :not(router-outlet):not(.banner) {
+  display: block;
+  animation: page-fade-in 150ms ease-out;
+}
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+// One off switch for all motion (architecture.md §10): status dot fade, row flash, KPI pop,
+// card lift, page fade and the Live pulse. Charts and Material check the same setting in code.
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

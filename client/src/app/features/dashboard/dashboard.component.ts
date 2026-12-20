@@ -1,7 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
+import { SocketService } from '../../core/socket.service';
 import { KpiCardComponent } from './kpi-card.component';
 import { StatsService } from './stats.service';
 import { StatusChartComponent } from './status-chart.component';
@@ -12,11 +17,24 @@ import { TypeChartComponent } from './type-chart.component';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [KpiCardComponent, StatusChartComponent, TypeChartComponent],
+  imports: [
+    KpiCardComponent,
+    StatusChartComponent,
+    TypeChartComponent,
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    RouterLink,
+  ],
   template: `
     <div class="header">
       <h1>Dashboard</h1>
       <span class="live"><span class="pulse"></span>Live</span>
+    </div>
+    <div class="progress">
+      @if (loading() && !s()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
     </div>
 
     <div class="kpis">
@@ -50,10 +68,18 @@ import { TypeChartComponent } from './type-chart.component';
       />
     </div>
 
-    <div class="charts">
-      <app-status-chart [online]="s()?.online ?? 0" [offline]="s()?.offline ?? 0" />
-      <app-type-chart [byType]="s()?.byType ?? null" />
-    </div>
+    @if (s()?.total === 0) {
+      <div class="empty">
+        <mat-icon>sensors_off</mat-icon>
+        <p>No devices yet. The charts appear once there are devices.</p>
+        <a mat-stroked-button routerLink="/devices">Open Devices</a>
+      </div>
+    } @else {
+      <div class="charts">
+        <app-status-chart [online]="s()?.online ?? 0" [offline]="s()?.offline ?? 0" />
+        <app-type-chart [byType]="s()?.byType ?? null" />
+      </div>
+    }
   `,
   styles: `
     .header {
@@ -89,10 +115,27 @@ import { TypeChartComponent } from './type-chart.component';
         opacity: 0.3;
       }
     }
-    @media (prefers-reduced-motion: reduce) {
-      .pulse {
-        animation: none;
-      }
+    .progress {
+      height: 4px;
+      margin-bottom: 8px;
+    }
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 48px;
+      background: #fff;
+      border-radius: 8px;
+      color: #555;
+    }
+    .empty mat-icon {
+      width: 40px;
+      height: 40px;
+      font-size: 40px;
+    }
+    .empty p {
+      margin: 0;
     }
     .kpis {
       display: grid;
@@ -111,18 +154,32 @@ export class DashboardComponent implements OnInit {
   private readonly statsService = inject(StatsService);
   private readonly snackBar = inject(MatSnackBar);
   readonly s = this.statsService.stats;
+  readonly loading = signal(false);
 
   constructor() {
     // Listen before loading, so no update can slip through between the two.
     this.statsService.liveUpdates().pipe(takeUntilDestroyed()).subscribe();
+    // Updates sent while the connection was down are lost: load the numbers again (PRD §6).
+    inject(SocketService)
+      .reconnected.pipe(takeUntilDestroyed())
+      .subscribe(() => this.load());
   }
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.loading.set(true);
     this.statsService.load().subscribe({
-      error: (err: HttpErrorResponse) =>
-        this.snackBar.open(err.error?.message ?? 'Could not load the dashboard', 'Close', {
-          duration: 3000,
-        }),
+      next: () => this.loading.set(false),
+      error: (err: HttpErrorResponse) => {
+        this.loading.set(false);
+        this.snackBar
+          .open(err.error?.message ?? 'Could not load the dashboard', 'Retry', { duration: 3000 })
+          .onAction()
+          .subscribe(() => this.load());
+      },
     });
   }
 }

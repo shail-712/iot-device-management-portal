@@ -16,7 +16,7 @@ export interface Device {
   location: string;
   status: DeviceStatus; // set by the server only
   lastSeen: string | null; // ISO date string; null = never seen
-  simulatedDown: boolean; // demo switch (Phase 3)
+  simulatedDown: boolean; // demo switch: true = switched off, heartbeats ignored
   assignedTo: { _id: string; name: string } | null;
   createdAt: string;
   updatedAt: string;

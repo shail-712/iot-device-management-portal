@@ -3,6 +3,8 @@ import type { EChartsOption } from 'echarts'; // types only: adds nothing to the
 import { NgxEchartsDirective } from 'ngx-echarts';
 
 const ANIMATION_MS = 300; // architecture.md §10
+// Charts draw on a canvas, so the CSS reduced-motion rule can't reach them: switch it off here.
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Donut: online vs offline. The base options are set once; new numbers go in through [merge],
 // so ECharts animates from the old slices to the new ones instead of redrawing from zero.
@@ -37,6 +39,7 @@ export class StatusChartComponent {
   readonly offline = input(0);
 
   readonly options: EChartsOption = {
+    animation: !REDUCED_MOTION,
     animationDuration: ANIMATION_MS,
     animationDurationUpdate: ANIMATION_MS,
     tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },

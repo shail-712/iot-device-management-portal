@@ -9,7 +9,7 @@ async function start() {
   await mongoose.connect(config.mongoUri);
   console.log('MongoDB connected');
 
-  // One HTTP server, so Socket.IO can share port 3000 with Express in Phase 3.
+  // One HTTP server, so Socket.IO shares port 3000 with Express.
   const server = http.createServer(app);
   initSocket(server); // Socket.IO on the same port as the REST API
   // listen() reports failures (e.g. port in use) as an event, not a rejected promise.
