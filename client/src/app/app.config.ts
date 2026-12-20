@@ -30,7 +30,10 @@ const loadEcharts = async () => {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideRouter(routes),
-    provideAnimationsAsync(),
+    // Material's own animations (dialogs, ripples) switch off under reduced motion too.
+    provideAnimationsAsync(
+      matchMedia('(prefers-reduced-motion: reduce)').matches ? 'noop' : 'animations',
+    ),
     provideHttpClient(withInterceptors([authInterceptor])), // every request passes the interceptor
     provideEchartsCore({ echarts: loadEcharts }),
   ],

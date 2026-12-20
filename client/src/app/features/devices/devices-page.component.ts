@@ -9,12 +9,13 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute } from '@angular/router';
-import { debounceTime } from 'rxjs';
+import { EMPTY, Subject, catchError, debounceTime, switchMap, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
 import { SocketService } from '../../core/socket.service';
@@ -52,6 +53,7 @@ const FLASH_MS = 600; // a row changed by a live event is highlighted this long 
     MatIconModule,
     MatInputModule,
     MatPaginatorModule,
+    MatProgressBarModule,
     MatSelectModule,
     MatSlideToggleModule,
     MatTableModule,
@@ -100,7 +102,12 @@ const FLASH_MS = 600; // a row changed by a live event is highlighted this long 
       }
     </form>
 
-    <table mat-table [dataSource]="devices()">
+    <div class="progress">
+      @if (loading()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+    </div>
+    <table mat-table [dataSource]="devices()" [trackBy]="trackById">
       <ng-container matColumnDef="status">
         <th mat-header-cell *matHeaderCellDef>Status</th>
         <td mat-cell *matCellDef="let d">
@@ -141,7 +148,7 @@ const FLASH_MS = 600; // a row changed by a live event is highlighted this long 
           <mat-slide-toggle
             [checked]="!d.simulatedDown"
             [aria-label]="'Simulate ' + d.name"
-            (change)="simulate(d, !$event.checked)"
+            (change)="simulate(d, $event)"
           />
         </td>
       </ng-container>
@@ -166,6 +173,20 @@ const FLASH_MS = 600; // a row changed by a live event is highlighted this long 
         [class.flash]="flashing().has(row._id)"
       ></tr>
     </table>
+    @if (!loading() && !failed() && devices().length === 0) {
+      <div class="empty">
+        <mat-icon>sensors_off</mat-icon>
+        @if (hasFilters()) {
+          <p>No devices match these filters.</p>
+          <button mat-stroked-button (click)="filters.reset()">Clear filters</button>
+        } @else {
+          <p>No devices yet.</p>
+          @if (auth.isAdmin()) {
+            <button mat-flat-button color="primary" (click)="openForm()">Add device</button>
+          }
+        }
+      </div>
+    }
     <mat-paginator
       [length]="total()"
       [pageSize]="pageSize"
@@ -228,6 +249,7 @@ const FLASH_MS = 600; // a row changed by a live event is highlighted this long 
       width: 10px;
       height: 10px;
       border-radius: 50%;
+      transition: background-color 300ms; /* fades red <-> green (architecture.md §10) */
     }
     .dot.online {
       background: #059669;
@@ -238,6 +260,26 @@ const FLASH_MS = 600; // a row changed by a live event is highlighted this long 
     .actions {
       text-align: right;
       white-space: nowrap;
+    }
+    .progress {
+      height: 4px; /* reserved, so the table doesn't jump when the bar appears */
+    }
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 32px;
+      background: #fff;
+      color: #555;
+    }
+    .empty mat-icon {
+      width: 40px;
+      height: 40px;
+      font-size: 40px;
+    }
+    .empty p {
+      margin: 0;
     }
   `,
 })
@@ -255,6 +297,9 @@ export class DevicesPageComponent {
   readonly devices = signal<Device[]>([]);
   readonly total = signal(0);
   readonly page = signal(1); // 1-based, like the API; mat-paginator counts from 0
+  readonly loading = signal(false);
+  readonly failed = signal(false); // the last load failed: show no "empty" message
+  private readonly reload$ = new Subject<void>();
   /** Demo switch: admins only, and only when the server runs with DEMO_MODE=true too. */
   readonly showDemo = computed(() => environment.demoMode && this.auth.isAdmin());
   // The `user` role gets no actions column at all, not just disabled buttons.
@@ -274,6 +319,35 @@ export class DevicesPageComponent {
   });
 
   constructor() {
+    // Every load goes through here. switchMap drops an older request that is still running,
+    // so a slow answer for old filters can never overwrite the answer for the new ones.
+    this.reload$
+      .pipe(
+        tap(() => this.loading.set(true)),
+        switchMap(() =>
+          this.deviceService.list({ page: this.page(), ...this.filters.getRawValue() }).pipe(
+            catchError((err: HttpErrorResponse) => {
+              this.loading.set(false);
+              this.failed.set(true);
+              this.retryToast(err.error?.message ?? 'Could not load devices');
+              return EMPTY;
+            }),
+          ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe(({ items, total }) => {
+        // Deleting the last device on the last page leaves it empty: step back one page.
+        if (items.length === 0 && this.page() > 1) {
+          this.page.update((p) => p - 1);
+          return this.load();
+        }
+        this.devices.set(items);
+        this.total.set(total);
+        this.loading.set(false);
+        this.failed.set(false);
+      });
+
     // Wait 300 ms after the last change, so typing "sensor" sends one request, not six.
     // A new filter always starts again from page 1.
     this.filters.valueChanges.pipe(debounceTime(300), takeUntilDestroyed()).subscribe(() => {
@@ -319,6 +393,18 @@ export class DevicesPageComponent {
       .subscribe(({ id }) => {
         if (this.devices().some((d) => d._id === id)) this.load();
       });
+    // Events sent while the connection was down are lost: load the page again (PRD §6).
+    this.socket.reconnected.pipe(takeUntilDestroyed()).subscribe(() => this.load());
+  }
+
+  /** Keeps a row's DOM when its data changes, so the dot can fade and the row can flash. */
+  trackById(_index: number, device: Device): string {
+    return device._id;
+  }
+
+  hasFilters(): boolean {
+    const { q, status, type } = this.filters.getRawValue();
+    return !!(q.trim() || status || type);
   }
 
   /** Updates one row in place, if it is on this page, and flashes it. */
@@ -339,18 +425,7 @@ export class DevicesPageComponent {
   }
 
   load(): void {
-    this.deviceService.list({ page: this.page(), ...this.filters.getRawValue() }).subscribe({
-      next: ({ items, total }) => {
-        // Deleting the last device on the last page leaves it empty: step back one page.
-        if (items.length === 0 && this.page() > 1) {
-          this.page.update((p) => p - 1);
-          return this.load();
-        }
-        this.devices.set(items);
-        this.total.set(total);
-      },
-      error: (err: HttpErrorResponse) => this.toast(err.error?.message ?? 'Could not load devices'),
-    });
+    this.reload$.next();
   }
 
   onPage(event: PageEvent): void {
@@ -400,11 +475,11 @@ export class DevicesPageComponent {
   }
 
   /** Demo switch for one device. The row itself changes when device:status arrives. */
-  simulate(device: Device, down: boolean): void {
-    this.deviceService.simulate(device._id, down).subscribe({
+  simulate(device: Device, event: MatSlideToggleChange): void {
+    this.deviceService.simulate(device._id, !event.checked).subscribe({
       error: (err: HttpErrorResponse) => {
         this.toast(err.error?.message ?? 'Could not switch the device');
-        this.load(); // puts the toggle back where the server says it is
+        event.source.checked = !event.checked; // nothing changed on the server: flip it back
       },
     });
   }
@@ -419,5 +494,12 @@ export class DevicesPageComponent {
 
   private toast(message: string): void {
     this.snackBar.open(message, 'Close', { duration: 3000 });
+  }
+
+  private retryToast(message: string): void {
+    this.snackBar
+      .open(message, 'Retry', { duration: 3000 })
+      .onAction()
+      .subscribe(() => this.load());
   }
 }

@@ -37,7 +37,7 @@ const deviceSchema = new mongoose.Schema(
       maxlength: 100,
       default: '', // optional: 0-100 characters
     },
-    // Only the server changes these three: heartbeats, the sweeper and the demo switch (Phase 3).
+    // Only the server changes these three: heartbeats, the sweeper and the demo switch.
     status: {
       type: String,
       enum: DEVICE_STATUSES,

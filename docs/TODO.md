@@ -55,13 +55,13 @@ Done when: "Take all offline" on the Devices page moves the Offline KPI to 50 an
 
 ## Phase 5 - Hardening and Demo (~5.5 h)
 
-- [ ] "Reconnecting…" banner, refetch on reconnect, and logout on 401 (1 h)
-- [ ] Test all 10 PRD edge cases and fix failures (1.5 h)
-- [ ] README with setup steps, `.env` values for normal and demo timings, and a 5-minute demo script (45 min)
-- [ ] Nice-to-have, only if time is left: F11 online-count line chart (30 min)
-- [ ] Motion polish: status dot fade, KPI number pop, card hover lift, page fade-in, and `prefers-reduced-motion` off switch (30 min)
-- [ ] Loading, empty and error states on Users, Devices and Dashboard, plus date formatting (45 min)
-- [ ] Readability pass: remove dead code, check names against `architecture.md`, comment only where the why isn't obvious, `npm run lint` clean (30 min)
+- [x] "Reconnecting…" banner, refetch on reconnect, and logout on 401 (1 h)
+- [x] Test all 10 PRD edge cases and fix failures (1.5 h)
+- [x] README with setup steps, `.env` values for normal and demo timings, and a 5-minute demo script (45 min)
+- [ ] ~~Nice-to-have, only if time is left: F11 online-count line chart (30 min)~~ skipped, stays in the Backlog
+- [x] Motion polish: status dot fade, KPI number pop, card hover lift, page fade-in, and `prefers-reduced-motion` off switch (30 min)
+- [x] Loading, empty and error states on Users, Devices and Dashboard, plus date formatting (45 min)
+- [x] Readability pass: remove dead code, check names against `architecture.md`, comment only where the why isn't obvious, `npm run lint` clean (30 min)
 
 Done when: in two browser windows, "Take all offline" makes both dashboards show Offline = 50 within 1 s without a refresh, and all 10 edge cases pass.
 

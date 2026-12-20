@@ -4,6 +4,8 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import { DEVICE_TYPES, DeviceType } from '../../models/device.model';
 
 const ANIMATION_MS = 300; // architecture.md §10
+// Charts draw on a canvas, so the CSS reduced-motion rule can't reach them: switch it off here.
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Bar chart: how many devices of each type. Same [options] + [merge] pattern as the donut.
 @Component({
@@ -36,6 +38,7 @@ export class TypeChartComponent {
   readonly byType = input<Record<DeviceType, number> | null>(null);
 
   readonly options: EChartsOption = {
+    animation: !REDUCED_MOTION,
     animationDuration: ANIMATION_MS,
     animationDurationUpdate: ANIMATION_MS,
     tooltip: { trigger: 'axis' },

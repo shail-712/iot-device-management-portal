@@ -4,6 +4,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { AuthService } from '../../core/auth.service';
@@ -16,7 +17,7 @@ const BASE_COLUMNS = ['name', 'email', 'role', 'createdAt'];
 @Component({
   selector: 'app-users-page',
   standalone: true,
-  imports: [DatePipe, MatButtonModule, MatIconModule, MatTableModule],
+  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, MatTableModule],
   template: `
     <div class="header">
       <h1>Users</h1>
@@ -27,6 +28,12 @@ const BASE_COLUMNS = ['name', 'email', 'role', 'createdAt'];
       }
     </div>
 
+    <!-- No empty state: the list always holds at least the account that is logged in. -->
+    <div class="progress">
+      @if (loading()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+    </div>
     <table mat-table [dataSource]="users()">
       <ng-container matColumnDef="name">
         <th mat-header-cell *matHeaderCellDef>Name</th>
@@ -77,6 +84,9 @@ const BASE_COLUMNS = ['name', 'email', 'role', 'createdAt'];
     .actions {
       text-align: right;
     }
+    .progress {
+      height: 4px; /* reserved, so the table doesn't jump when the bar appears */
+    }
   `,
 })
 export class UsersPageComponent implements OnInit {
@@ -86,6 +96,7 @@ export class UsersPageComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
 
   readonly users = signal<User[]>([]);
+  readonly loading = signal(false);
   // The `user` role gets no actions column at all, not just disabled buttons.
   readonly columns = computed(() =>
     this.auth.isAdmin() ? [...BASE_COLUMNS, 'actions'] : BASE_COLUMNS,
@@ -96,9 +107,19 @@ export class UsersPageComponent implements OnInit {
   }
 
   load(): void {
+    this.loading.set(true);
     this.userService.list().subscribe({
-      next: (users) => this.users.set(users),
-      error: (err: HttpErrorResponse) => this.toast(err.error?.message ?? 'Could not load users'),
+      next: (users) => {
+        this.users.set(users);
+        this.loading.set(false);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.loading.set(false);
+        this.snackBar
+          .open(err.error?.message ?? 'Could not load users', 'Retry', { duration: 3000 })
+          .onAction()
+          .subscribe(() => this.load());
+      },
     });
   }
 

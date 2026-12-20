@@ -13,7 +13,10 @@ import { RouterLink } from '@angular/router';
       <mat-icon [style.color]="color()">{{ icon() }}</mat-icon>
       <div>
         <div class="label">{{ label() }}</div>
-        <div class="value">{{ value() ?? '-' }}</div>
+        <!-- @for re-creates the element when the number changes, so the pop animation replays -->
+        @for (v of [value()]; track v) {
+          <div class="value">{{ v ?? '-' }}</div>
+        }
       </div>
     </a>
   `,
@@ -29,8 +32,12 @@ import { RouterLink } from '@angular/router';
       border-radius: 8px;
       color: inherit;
       text-decoration: none;
+      transition:
+        transform 150ms,
+        box-shadow 150ms;
     }
     .card:hover {
+      transform: translateY(-2px); /* hover lift (architecture.md §10) */
       box-shadow: 0 2px 8px rgb(2 43 58 / 15%);
     }
     mat-icon {
@@ -44,6 +51,12 @@ import { RouterLink } from '@angular/router';
     .value {
       font-size: 32px;
       font-weight: 600;
+      animation: pop 200ms ease-out; /* number pop when it changes */
+    }
+    @keyframes pop {
+      50% {
+        transform: scale(1.1);
+      }
     }
   `,
 })

@@ -25,7 +25,14 @@ import { SocketService } from '../core/socket.service';
       <span>{{ auth.user()?.name }} ({{ auth.user()?.role }})</span>
       <button mat-button (click)="auth.logout()"><mat-icon>logout</mat-icon>Log out</button>
     </header>
-    <main class="content"><router-outlet /></main>
+    <main class="content">
+      @if (socket.connectionLost()) {
+        <div class="banner" role="status">
+          <mat-icon>sync</mat-icon>Reconnecting… Live updates are paused.
+        </div>
+      }
+      <router-outlet />
+    </main>
   `,
   styles: `
     :host {
@@ -79,16 +86,29 @@ import { SocketService } from '../core/socket.service';
       overflow: auto;
       background: #e1e5f2;
     }
+    .banner {
+      position: sticky;
+      top: -24px; /* stays in view while the page scrolls (cancels the 24 px padding) */
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: -24px -24px 16px;
+      padding: 8px 24px;
+      background: #fef3c7;
+      color: #92400e;
+      font-weight: 500;
+    }
   `,
 })
 export class ShellComponent {
   readonly auth = inject(AuthService);
+  readonly socket = inject(SocketService);
 
   constructor() {
     // The shell exists exactly while someone is logged in, so it owns the live connection:
     // opened here, closed when logout leaves the shell for /login.
-    const socket = inject(SocketService);
-    socket.connect();
-    inject(DestroyRef).onDestroy(() => socket.disconnect());
+    this.socket.connect();
+    inject(DestroyRef).onDestroy(() => this.socket.disconnect());
   }
 }
