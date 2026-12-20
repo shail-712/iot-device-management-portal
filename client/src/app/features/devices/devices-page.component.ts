@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,6 +13,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
+import { ActivatedRoute } from '@angular/router';
 import { debounceTime } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
@@ -38,7 +39,7 @@ const BASE_COLUMNS = [
   'assignedTo',
   'lastSeen',
 ];
-const FLASH_MS = 600; // a row changed by a live event is highlighted this long (architecture.md ง10)
+const FLASH_MS = 600; // a row changed by a live event is highlighted this long (architecture.md ยง10)
 
 @Component({
   selector: 'app-devices-page',
@@ -240,7 +241,7 @@ const FLASH_MS = 600; // a row changed by a live event is highlighted this long 
     }
   `,
 })
-export class DevicesPageComponent implements OnInit {
+export class DevicesPageComponent {
   readonly auth = inject(AuthService);
   private readonly deviceService = inject(DeviceService);
   private readonly dialog = inject(MatDialog);
@@ -280,9 +281,22 @@ export class DevicesPageComponent implements OnInit {
       this.load();
     });
     this.listenForLiveUpdates();
+
+    // /devices?status=online|offline, e.g. from a dashboard card (PRD F13). Fires once on
+    // open (the first load), and again if only the query changes, e.g. the sidebar link.
+    // Any other value is ignored and every device is listed (PRD ยง6 edge case).
+    inject(ActivatedRoute)
+      .queryParamMap.pipe(takeUntilDestroyed())
+      .subscribe((params) => {
+        const status = params.get('status');
+        const valid = DEVICE_STATUSES.find((s) => s === status) ?? '';
+        this.filters.patchValue({ status: valid }, { emitEvent: false }); // no second load
+        this.page.set(1);
+        this.load();
+      });
   }
 
-  // Server decides, client obeys: rows change only when the server says so (architecture.md ง1).
+  // Server decides, client obeys: rows change only when the server says so (architecture.md ยง1).
   private listenForLiveUpdates(): void {
     this.socket
       .on<DeviceStatusEvent>('device:status')
@@ -322,10 +336,6 @@ export class DevicesPageComponent implements OnInit {
       this.flashing.update((ids) => new Set([...ids].filter((x) => x !== id)));
     }, FLASH_MS);
     this.flashTimers.set(id, timer);
-  }
-
-  ngOnInit(): void {
-    this.load();
   }
 
   load(): void {

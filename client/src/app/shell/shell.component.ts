@@ -14,7 +14,9 @@ import { SocketService } from '../core/socket.service';
     <aside class="sidebar">
       <div class="brand">IoT Portal</div>
       <nav>
-        <!-- Dashboard link (Phase 4) goes here -->
+        <a routerLink="/dashboard" routerLinkActive="active"
+          ><mat-icon>dashboard</mat-icon>Dashboard</a
+        >
         <a routerLink="/devices" routerLinkActive="active"><mat-icon>sensors</mat-icon>Devices</a>
         <a routerLink="/users" routerLinkActive="active"><mat-icon>group</mat-icon>Users</a>
       </nav>

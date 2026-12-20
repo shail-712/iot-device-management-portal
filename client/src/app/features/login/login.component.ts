@@ -97,7 +97,7 @@ export class LoginComponent {
     this.error.set('');
     const { email, password } = this.form.getRawValue();
     this.auth.login(email, password).subscribe({
-      next: () => this.router.navigate(['/users']), // Phase 4 changes this to the dashboard
+      next: () => this.router.navigate(['/dashboard']),
       error: (err: HttpErrorResponse) => {
         // 401 "Invalid email or password" or 429 "Too many login attempts" come from the server.
         this.error.set(err.error?.message ?? 'Cannot reach the server');

@@ -5,7 +5,7 @@ const User = require('../models/User');
 const Device = require('../models/Device');
 const validate = require('../middleware/validate');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
-const { emitDevice } = require('../socket');
+const { emitDevice, emitStats } = require('../socket');
 
 const router = express.Router();
 const BCRYPT_COST = 10;
@@ -52,6 +52,7 @@ router.post('/', requireAdmin, ...userRules, passwordRule(), validate, async (re
     ...fields,
     passwordHash: await bcrypt.hash(password, BCRYPT_COST),
   });
+  emitStats(); // FR10: Total Users changes on every open dashboard
   res.status(201).json(user); // a duplicate email throws 11000 -> 409 in error.js
 });
 
@@ -88,11 +89,12 @@ router.delete('/:id', requireAdmin, idRule, validate, async (req, res) => {
   }
   await user.deleteOne();
   // FR6: their devices become unassigned instead of pointing at a user that no longer exists,
-  // and every open Devices page hears about each one (PRD ง6 edge case).
+  // and every open Devices page hears about each one (PRD ยง6 edge case).
   const ids = await Device.find({ assignedTo: user._id }).distinct('_id');
   await Device.updateMany({ _id: { $in: ids } }, { assignedTo: null });
   const devices = await Device.find({ _id: { $in: ids } });
   devices.forEach((d) => emitDevice('device:updated', d)); // assignedTo is now null
+  emitStats(); // FR10: Total Users changes on every open dashboard
   res.status(204).end();
 });
 
